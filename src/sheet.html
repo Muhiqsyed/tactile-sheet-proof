@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tactile Sheet Proof</title>
+<style>
+:root{color-scheme:light;--ink:#17281e;--muted:#4d6257;--paper:#f6f4e8;--panel:#fffdf3;--grid:#d2d7c5;--accent:#21563c;--hot:#9a402a;--navy:#152b21}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}header{background:var(--navy);color:var(--paper);border-bottom:4px solid #a5b28d;padding:clamp(20px,5vw,60px) max(16px,calc((100vw - 1072px)/2))}h1,h2{font-family:Georgia,serif;line-height:1.1;margin:.25em 0 .45em}h1{font-size:clamp(2.15rem,6vw,4rem);max-width:15ch}p{margin:.25rem 0 .8rem}header p{color:#dce6d9;max-width:55ch}.overline{font:700 .74rem/1.5 system-ui;letter-spacing:.13em;text-transform:uppercase}main{width:min(1072px,100% - 32px);margin:24px auto 48px}.panel{background:var(--panel);border:1px solid var(--grid);border-radius:4px;padding:clamp(12px,2.5vw,26px)}.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}button,input,textarea{font:inherit;color:var(--ink)}button{border:1px solid var(--accent);border-radius:3px;padding:.44rem .7rem;background:white;cursor:pointer;min-height:42px}button.primary,button[aria-pressed=true]{background:var(--accent);color:white}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #b56a29;outline-offset:3px}label{font-weight:650;display:block}input{display:block;width:8rem;max-width:100%;padding:6px;border:1px solid var(--grid);min-height:42px}.editor{margin-top:12px}textarea{width:100%;height:8rem;padding:10px;font:13px/1.5 ui-monospace,monospace;background:#fdfcf6;border:1px solid var(--grid);resize:vertical}summary{font-weight:650;cursor:pointer}.sheets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}.sheet .overline{color:var(--muted)}.sheet p{color:var(--muted)}svg{width:100%;height:auto;display:block;background:#f2f0df;border:1px solid var(--grid)}.issue-button{display:block;text-align:left;width:100%;margin-bottom:6px;border-color:var(--grid)}.issue-button[aria-pressed=true]{border-color:var(--accent)}.verdict{border-left:4px solid var(--accent);padding:6px 10px;background:#e9eee0}.hint{color:var(--muted);font-size:.9rem}.error{background:#f9e2d9;border-left:4px solid var(--hot);padding:6px 10px}.error:empty{display:none}.issue-list{max-height:410px;overflow:auto}.evidence{margin:.6rem 0}.layout{display:grid;grid-template-columns:1.15fr 1fr;gap:14px}@media(max-width:660px){.sheets,.layout{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><div class="overline">Embossing workbench · Diagram preflight</div><h1>Tactile Sheet Proof</h1><p>Spot crowded marks before embossing an illustrated sheet. Compare an original against a revision and export the evidence.</p></header>
+<main>
+<section class="panel" aria-labelledby="bench">
+<h2 id="bench">Set up the proof</h2>
+<p class="hint">Millimetres. Dots and round-ended strokes on a rectangular sheet. This is a geometry check, not a tactile design standard.</p>
+<div class="toolbar"><label for="gap">Minimum gap (mm)<input id="gap" type="number" value="2" min="0.1" max="20" step="0.1"></label>
+<button id="run" class="primary">Compare sheets</button><button id="load">Load revised sample</button><button id="reset">Reset sample</button></div>
+<details><summary>Edit sheet geometry (JSON)</summary><div class="layout editor"><label>Original<textarea id="original" spellcheck="false"></textarea></label><label>Revision<textarea id="revision" spellcheck="false"></textarea></label></div></details>
+<p id="error" class="error" role="alert"></p>
+</section>
+<div class="sheets">
+<section class="panel sheet" aria-labelledby="oTitle"><div class="overline">01 · As received</div><h2 id="oTitle">Original sheet</h2><p id="original-count"></p><svg id="oSvg" role="img" aria-label="Original tactile sheet"></svg></section>
+<section class="panel sheet" aria-labelledby="rTitle"><div class="overline">02 · Ready to review</div><h2 id="rTitle">Revised sheet</h2><p id="revision-count"></p><svg id="rSvg" role="img" aria-label="Revised tactile sheet"></svg></section>
+</div>
+<section class="panel" aria-labelledby="report">
+<h2 id="report">Clearance report</h2><p class="verdict" id="summary" aria-live="polite"></p>
+<p class="hint">Select a finding to highlight its marks and closest centreline points. Negative gaps mean the method found overlap or material outside the sheet.</p>
+<p id="evidence" class="evidence"></p><div class="issue-list" id="issues"></div><div class="toolbar"><button id="export">Download evidence (JSON)</button></div>
+</section>
+</main>
+<!-- SCRIPT -->
+</body></html>

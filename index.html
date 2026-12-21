@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tactile Sheet Proof</title>
+<style>
+:root{color-scheme:light;--ink:#17281e;--muted:#4d6257;--paper:#f6f4e8;--panel:#fffdf3;--grid:#d2d7c5;--accent:#21563c;--hot:#9a402a;--navy:#152b21}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}header{background:var(--navy);color:var(--paper);border-bottom:4px solid #a5b28d;padding:clamp(20px,5vw,60px) max(16px,calc((100vw - 1072px)/2))}h1,h2{font-family:Georgia,serif;line-height:1.1;margin:.25em 0 .45em}h1{font-size:clamp(2.15rem,6vw,4rem);max-width:15ch}p{margin:.25rem 0 .8rem}header p{color:#dce6d9;max-width:55ch}.overline{font:700 .74rem/1.5 system-ui;letter-spacing:.13em;text-transform:uppercase}main{width:min(1072px,100% - 32px);margin:24px auto 48px}.panel{background:var(--panel);border:1px solid var(--grid);border-radius:4px;padding:clamp(12px,2.5vw,26px)}.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}button,input,textarea{font:inherit;color:var(--ink)}button{border:1px solid var(--accent);border-radius:3px;padding:.44rem .7rem;background:white;cursor:pointer;min-height:42px}button.primary,button[aria-pressed=true]{background:var(--accent);color:white}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #b56a29;outline-offset:3px}label{font-weight:650;display:block}input{display:block;width:8rem;max-width:100%;padding:6px;border:1px solid var(--grid);min-height:42px}.editor{margin-top:12px}textarea{width:100%;height:8rem;padding:10px;font:13px/1.5 ui-monospace,monospace;background:#fdfcf6;border:1px solid var(--grid);resize:vertical}summary{font-weight:650;cursor:pointer}.sheets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}.sheet .overline{color:var(--muted)}.sheet p{color:var(--muted)}svg{width:100%;height:auto;display:block;background:#f2f0df;border:1px solid var(--grid)}.issue-button{display:block;text-align:left;width:100%;margin-bottom:6px;border-color:var(--grid)}.issue-button[aria-pressed=true]{border-color:var(--accent)}.verdict{border-left:4px solid var(--accent);padding:6px 10px;background:#e9eee0}.hint{color:var(--muted);font-size:.9rem}.error{background:#f9e2d9;border-left:4px solid var(--hot);padding:6px 10px}.error:empty{display:none}.issue-list{max-height:410px;overflow:auto}.evidence{margin:.6rem 0}.layout{display:grid;grid-template-columns:1.15fr 1fr;gap:14px}@media(max-width:660px){.sheets,.layout{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><div class="overline">Embossing workbench · Diagram preflight</div><h1>Tactile Sheet Proof</h1><p>Spot crowded marks before embossing an illustrated sheet. Compare an original against a revision and export the evidence.</p></header>
+<main>
+<section class="panel" aria-labelledby="bench">
+<h2 id="bench">Set up the proof</h2>
+<p class="hint">Millimetres. Dots and round-ended strokes on a rectangular sheet. This is a geometry check, not a tactile design standard.</p>
+<div class="toolbar"><label for="gap">Minimum gap (mm)<input id="gap" type="number" value="2" min="0.1" max="20" step="0.1"></label>
+<button id="run" class="primary">Compare sheets</button><button id="load">Load revised sample</button><button id="reset">Reset sample</button></div>
+<details><summary>Edit sheet geometry (JSON)</summary><div class="layout editor"><label>Original<textarea id="original" spellcheck="false"></textarea></label><label>Revision<textarea id="revision" spellcheck="false"></textarea></label></div></details>
+<p id="error" class="error" role="alert"></p>
+</section>
+<div class="sheets">
+<section class="panel sheet" aria-labelledby="oTitle"><div class="overline">01 · As received</div><h2 id="oTitle">Original sheet</h2><p id="original-count"></p><svg id="oSvg" role="img" aria-label="Original tactile sheet"></svg></section>
+<section class="panel sheet" aria-labelledby="rTitle"><div class="overline">02 · Ready to review</div><h2 id="rTitle">Revised sheet</h2><p id="revision-count"></p><svg id="rSvg" role="img" aria-label="Revised tactile sheet"></svg></section>
+</div>
+<section class="panel" aria-labelledby="report">
+<h2 id="report">Clearance report</h2><p class="verdict" id="summary" aria-live="polite"></p>
+<p class="hint">Select a finding to highlight its marks and closest centreline points. Negative gaps mean the method found overlap or material outside the sheet.</p>
+<p id="evidence" class="evidence"></p><div class="issue-list" id="issues"></div><div class="toolbar"><button id="export">Download evidence (JSON)</button></div>
+</section>
+</main>
+<script>'use strict';
+const Tactile = (() => {
+  const number = (v,min,max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+  function validate(doc) {
+    if (!doc || !number(doc.width,10,500) || !number(doc.height,10,500)) throw Error('Sheet width and height must be between 10 and 500 mm.');
+    if (!Array.isArray(doc.marks) || doc.marks.length < 1 || doc.marks.length > 250) throw Error('Provide 1 to 250 marks.');
+    const ids = new Set();
+    for (const m of doc.marks) {
+      if (!m || typeof m.id !== 'string' || !/^[a-z0-9-]{1,32}$/.test(m.id) || ids.has(m.id)) throw Error('Each mark needs a unique lowercase ID (letters, digits or hyphens).');
+      ids.add(m.id);
+      if (m.group !== undefined && (typeof m.group !== 'string' || !/^[a-z0-9-]{1,32}$/.test(m.group))) throw Error('Invalid group for ' + m.id + '.');
+      const pt = p => Array.isArray(p) && p.length === 2 && number(p[0],-50,doc.width+50) && number(p[1],-50,doc.height+50);
+      if (!number(m.r,0.1,10) || !pt(m.a) || (m.b !== undefined && !pt(m.b))) throw Error('Check coordinates and radius for ' + m.id + '.');
+    }
+    return doc;
+  }
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+  const dot=(u,v)=>u[0]*v[0]+u[1]*v[1];
+  const cross=(u,v)=>u[0]*v[1]-u[1]*v[0];
+  const along=(p,d,t)=>[p[0]+t*d[0],p[1]+t*d[1]];
+  function project(p,a,b) {
+    const d=sub(b,a), l=dot(d,d);
+    return l ? along(a,d,Math.min(1,Math.max(0,dot(sub(p,a),d)/l))) : [...a];
+  }
+  function nearest(a,b,c,d) {
+    const u=sub(b,a),v=sub(d,c), w=sub(c,a), den=cross(u,v);
+    if (den) {
+      const t=cross(w,v)/den,s=cross(w,u)/den;
+      if(t>=0&&t<=1&&s>=0&&s<=1) {const p=along(a,u,t);return {distance:0,points:[p,p]};}
+    }
+    const pairs=[[a,project(a,c,d)],[b,project(b,c,d)],[project(c,a,b),c],[project(d,a,b),d]];
+    return pairs.map(points=>({points,distance:Math.hypot(...sub(...points))})).reduce((x,y)=>x.distance<=y.distance?x:y);
+  }
+  function audit(doc,clearance) {
+    validate(doc);
+    if(!number(clearance,0.1,20)) throw Error('Clearance must be between 0.1 and 20 mm.');
+    const issues=[], marks=doc.marks, add=(key,marks,gap,points)=> {
+      if(gap<clearance-1e-8) issues.push({key,marks,gap,points});
+    };
+    for (const [i,m] of marks.entries()) {
+      const b=m.b||m.a;
+      const edges=[
+        ['left',p=>p[0],p=>[0,p[1]]],
+        ['top',p=>p[1],p=>[p[0],0]],
+        ['right',p=>doc.width-p[0],p=>[doc.width,p[1]]],
+        ['bottom',p=>doc.height-p[1],p=>[p[0],doc.height]]
+      ];
+      for(const [side,dist,toEdge] of edges) {
+        const p=dist(m.a)<=dist(b)?m.a:b;
+        add('edge:'+m.id+':'+side,[m.id,side+' edge'],dist(p)-m.r,[p,toEdge(p)]);
+      }
+      for(const n of marks.slice(i+1)) {
+        if(m.group && m.group===n.group) continue;
+        const ref=[m.id,n.id].sort();
+        const near=nearest(m.a,b,n.a,n.b||n.a);
+        add('pair:'+ref.join(':'),ref,near.distance-m.r-n.r,near.points);
+      }
+    }
+    return issues.sort((a,b)=>a.gap-b.gap || a.key.localeCompare(b.key));
+  }
+  function compare(before,after,clearance) {
+    const original=audit(before,clearance), revision=audit(after,clearance);
+    const x=new Set(original.map(o=>o.key)),y=new Set(revision.map(o=>o.key));
+    return {clearanceMm:clearance, original, revision, resolved:original.filter(o=>!y.has(o.key)),
+      introduced:revision.filter(o=>!x.has(o.key)), remaining:revision.filter(o=>x.has(o.key))};
+  }
+  return {validate,nearest,audit,compare};
+})();
+if(typeof module!=='undefined') module.exports=Tactile;
+
+const Samples={original:{"width":96,"height":58,"marks":[{"id":"bank","a":[4,14],"b":[70,14],"r":0.8},{"id":"branch","a":[55,14],"b":[86,30],"r":0.8},{"id":"wall","a":[19,40],"b":[78,40],"r":1},{"id":"a-1","group":"legend-a","a":[34,16.5],"r":0.9},{"id":"a-2","group":"legend-a","a":[37,16.5],"r":0.9},{"id":"a-3","group":"legend-a","a":[34,19.5],"r":0.9},{"id":"b-1","group":"legend-b","a":[61,46],"r":0.9},{"id":"b-2","group":"legend-b","a":[64,46],"r":0.9},{"id":"edge-key","a":[94,49],"r":1}]},revision:{"width":96,"height":58,"marks":[{"id":"bank","group":"route","a":[4,14],"b":[55,14],"r":0.8},{"id":"branch","group":"route","a":[55,14],"b":[86,30],"r":0.8},{"id":"wall","a":[19,40],"b":[78,40],"r":1},{"id":"a-1","group":"legend-a","a":[34,24],"r":0.9},{"id":"a-2","group":"legend-a","a":[37,24],"r":0.9},{"id":"a-3","group":"legend-a","a":[34,27],"r":0.9},{"id":"b-1","group":"legend-b","a":[61,46],"r":0.9},{"id":"b-2","group":"legend-b","a":[64,46],"r":0.9},{"id":"edge-key","a":[90,49],"r":1}]}};
+'use strict';
+const $=id=>document.getElementById(id);
+const sampleText=doc=>JSON.stringify(doc,null,2);
+const svgNS='http://www.w3.org/2000/svg';
+let current=null,active=null;
+function svg(tag,attrs){const e=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;}
+function draw(target,doc,issue){
+  target.setAttribute('viewBox',[-5,-5,doc.width+10,doc.height+10].join(' '));target.replaceChildren();
+  target.append(svg('rect',{x:0,y:0,width:doc.width,height:doc.height,rx:1,fill:'#fdfaed',stroke:'#607562','stroke-width':.35}));
+  for(let x=10;x<doc.width;x+=10)for(let y=10;y<doc.height;y+=10)target.append(svg('circle',{cx:x,cy:y,r:.35,fill:'#c2c9b1'}));
+  const highlighted=new Set(issue?.marks??[]);
+  for(const m of doc.marks) {
+    const color=highlighted.has(m.id)?'#9a402a':'#274437';
+    target.append(m.b?svg('line',{x1:m.a[0],y1:m.a[1],x2:m.b[0],y2:m.b[1],stroke:color,'stroke-linecap':'round','stroke-width':2*m.r}):
+      svg('circle',{cx:m.a[0],cy:m.a[1],r:m.r,fill:color}));
+  }
+  if(issue){
+    const [a,b]=issue.points;
+    target.append(svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#aa552e','stroke-width':.6,'stroke-dasharray':'1 .6'}));
+    for(const p of [a,b])target.append(svg('circle',{cx:p[0],cy:p[1],r:1.35,fill:'none',stroke:'#aa552e','stroke-width':.4}));
+  }
+}
+const value=g=>g.toFixed(2)+' mm';
+function drawProof(){
+  if(!current)return;
+  const report=current.report;
+  const originalIssue=active?report.original.find(o=>o.key===active):null,revisionIssue=active?report.revision.find(o=>o.key===active):null;
+  draw($('oSvg'),current.original,originalIssue);draw($('rSvg'),current.revision,revisionIssue);
+  $('evidence').textContent=active?'Selected: '+(originalIssue??revisionIssue).marks.join(' / ')+'. Original: '+(originalIssue?value(originalIssue.gap):'no finding')+' · Revision: '+(revisionIssue?value(revisionIssue.gap):'no finding')+'.':'';
+}
+function run(){
+  try{
+    const original=JSON.parse($('original').value),revision=JSON.parse($('revision').value);
+    const clearance=$('gap').valueAsNumber;
+    const report=Tactile.compare(original,revision,clearance);
+    current={original,revision,report}; active=null;
+    $('error').textContent='';$('export').disabled=false;
+    $('original-count').textContent=report.original.length+' clearance findings';
+    $('revision-count').textContent=report.revision.length+' clearance findings';
+    $('summary').textContent=report.resolved.length+' resolved · '+report.remaining.length+' remaining · '+report.introduced.length+' new';
+    const issues=$('issues');issues.replaceChildren();
+    for(const [kind,entries] of [['Remaining',report.remaining],['New',report.introduced],['Resolved',report.resolved]]){
+      for(const item of entries){
+        const button=document.createElement('button');
+        button.type='button';button.className='issue-button';button.setAttribute('aria-pressed','false');
+        button.textContent=kind+': '+item.marks.join(' / ')+' · '+value(item.gap);
+        button.addEventListener('click',()=>{
+          for(const x of issues.children)x.setAttribute('aria-pressed','false');
+          button.setAttribute('aria-pressed','true');active=item.key;drawProof();
+        });
+        issues.append(button);
+      }
+    }
+    if(!issues.childElementCount){const p=document.createElement('p');p.textContent='No finding falls below the selected clearance.';issues.append(p);}
+    drawProof();
+  }catch(e){$('error').textContent='Cannot compare: '+e.message+' Last valid proof stays visible.';$('export').disabled=true;}
+}
+function reload(){ $('gap').value='2';$('original').value=sampleText(Samples.original);$('revision').value=sampleText(Samples.original);run();}
+$('load').addEventListener('click',()=>{$('revision').value=sampleText(Samples.revision);run();});
+$('reset').addEventListener('click',reload);
+$('run').addEventListener('click',run);
+for(const f of ['original','revision','gap'])$(f).addEventListener('input',()=>{$('export').disabled=true;});
+$('export').addEventListener('click',()=>{
+  if(!current||$('export').disabled)return;
+  const blob=new Blob([JSON.stringify({...current.report, originalSheet:current.original, revisedSheet:current.revision},null,2)+'\n'],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='tactile-sheet-evidence.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+});
+reload();
+</script>
+</body></html>
